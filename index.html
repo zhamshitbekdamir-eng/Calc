@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Точечный калькулятор</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#eeeeee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="claude:search" content="Калькулятор в точечном стиле, вдохновлённый Nothing OS. Можно считать и менять шрифт, эффект нажатия и акцентный цвет. Монохромный дизайн с точечной сеткой и плавными анимациями.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@700&family=DotGothic16&family=Silkscreen&family=VT323&family=Space+Mono&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght,ROND@700,100&display=swap">
+<style>
+:root{--bg:#eee;--key:#fff;--key2:#d6d6d6;--ink:#000;--dim:#666;--dot:#bbb;--a:#d71921;--f:'Doto';box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--key:#1b1b1d;--key2:#343437;--ink:#fff;--dim:#999;--dot:#333;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#000;--key:#1b1b1d;--key2:#343437;--ink:#fff;--dim:#999;--dot:#333;color-scheme:dark}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--f),monospace;font-weight:700;font-variation-settings:"ROND" 100}
+main{max-width:400px;height:100%;min-height:540px;margin:auto;padding:12px 16px;display:flex;flex-direction:column;gap:12px}
+header{display:flex;justify-content:space-between;align-items:center;font-size:22px}
+header b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--a);margin-right:8px}
+button{font:inherit;color:inherit;border:0;background:var(--key);border-radius:99px;cursor:pointer;touch-action:manipulation;user-select:none;position:relative;overflow:hidden;transition:transform .25s cubic-bezier(.3,1.8,.5,1),background .3s}
+button:active{transform:scale(.92)}
+button:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.pill{padding:8px 14px;font-size:14px}
+#screen{flex:1;min-height:120px;border-radius:28px;background:var(--key) radial-gradient(var(--dot) 1px,transparent 1.6px) 0 0/12px 12px;padding:18px;display:flex;flex-direction:column;justify-content:flex-end;text-align:right;overflow:hidden}
+#sub{color:var(--dim);font-size:18px;min-height:26px;overflow:hidden;white-space:nowrap}
+#out{font-size:72px;line-height:1.2;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+#out span{display:inline-block;white-space:pre}
+#out .n{animation:in .35s cubic-bezier(.2,1.5,.4,1)}
+@keyframes in{from{opacity:0;transform:translateY(.35em) scale(.6);filter:blur(6px)}}
+#pad{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+#pad button{height:min(calc((min(100vw,400px) - 62px)/4),11vh);font-size:30px}
+#pad .fn{background:var(--key2);font-size:24px}
+#pad .op{background:var(--ink);color:var(--bg)}
+#pad .eq{background:var(--a);color:#fff}
+i{position:absolute;border-radius:50%;pointer-events:none;background:var(--a)}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-width:400px;margin:auto;background:var(--key);border:1px solid var(--key2);border-radius:28px 28px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));transform:translateY(105%);visibility:hidden;transition:transform .5s cubic-bezier(.2,.9,.2,1),visibility .5s}
+#sheet.open{transform:none;visibility:visible}
+#sheet h2{font-size:15px;margin:0 0 8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.row button{background:var(--key2)}
+.row [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#a button{width:38px;height:38px;background:var(--c)}
+#a [aria-pressed=true]{background:var(--c);box-shadow:inset 0 0 0 4px var(--key),inset 0 0 0 6px var(--ink)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><b>калк</b><button class="pill" id="cfg">Стиль</button></header>
+<section id="screen" aria-live="polite"><div id="sub"></div><div id="out"></div></section>
+<div id="pad"></div>
+</main>
+<div id="sheet">
+<h2>Шрифт</h2><div class="row" id="f"></div>
+<h2>Эффект нажатия</h2><div class="row" id="e"></div>
+<h2>Цвет</h2><div class="row" id="a"></div>
+<button class="pill" id="done">Готово</button>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const OPS=['+','−','×','÷'];
+let t=['0'],hist='',done=false,prev='';
+let s={f:'Doto',e:'Волна',a:'#d71921'};
+try{Object.assign(s,JSON.parse(localStorage.getItem('dotcalc')))}catch(_){}
+
+const calc=a=>{const r=[+a[0]];for(let i=1;i<a.length;i+=2){const o=a[i],n=+a[i+1];
+if(o==='×')r[r.length-1]*=n;else if(o==='÷')r[r.length-1]/=n;else r.push(o==='+'?n:-n)}return r.reduce((x,y)=>x+y,0)};
+const fmt=v=>Number.isFinite(v)?String(+v.toPrecision(12)):'ERR';
+const show=x=>x.replace(/-/g,'−');
+
+function press(k){
+ if(t[0]==='ERR'){t=['0'];done=false}
+ let i=t.length-1,l=t[i];const isOp=OPS.includes(l);
+ if(k==='C'||(k==='⌫'&&done)){t=['0'];hist='';done=false}
+ else if(/^[0-9.]$/.test(k)){
+  if(done){t=['0'];i=0;l='0';hist='';done=false}
+  if(OPS.includes(l))t.push(k==='.'?'0.':k);
+  else if(k==='.'){if(!l.includes('.'))t[i]=l+'.'}
+  else if(l==='0'||l==='-0')t[i]=l.replace('0',k);
+  else if(l.length<15)t[i]=l+k}
+ else if(OPS.includes(k)){done=false;if(isOp)t[i]=k;else t.push(k)}
+ else if(k==='⌫'){if(isOp)t.pop();else{t[i]=l.slice(0,-1);if(!t[i]||t[i]==='-'){t.length>1?t.pop():t=['0']}}}
+ else if(k==='±'){if(!isOp){t[i]=l[0]==='-'?l.slice(1):'-'+l;done=false}}
+ else if(k==='%'){if(!isOp){let v=l/100;if(i>1&&(t[i-1]==='+'||t[i-1]==='−'))v*=calc(t.slice(0,i-1));t[i]=fmt(v);done=false}}
+ else if(k==='='){if(isOp)t.pop();if(t.length>2){hist=t.join(' ');t=[fmt(calc(t))];done=true}}
+ draw();
+}
+
+function draw(){
+ const str=show(t.join(' ')),o=$('out');
+ let n=0;while(n<str.length&&str[n]===prev[n])n++;
+ o.replaceChildren(...[...str].map((c,i)=>{const el=document.createElement('span');el.textContent=c;if(i>=n)el.className='n';return el}));
+ prev=str;fit();
+ const live=t.length>2&&!OPS.includes(t[t.length-1]);
+ $('sub').textContent=show(done?hist:live?'= '+fmt(calc(t)):'');
+}
+function fit(){const o=$('out');o.style.fontSize='72px';
+ const r=o.clientWidth/o.scrollWidth;if(r<1)o.style.fontSize=Math.max(28,Math.floor(72*r))+'px';o.scrollLeft=o.scrollWidth}
+
+function fx(b,x,y){
+ if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+ const r=b.getBoundingClientRect();
+ x??=r.left+r.width/2;y??=r.top+r.height/2;
+ const dot=(host,css)=>{const d=host.appendChild(document.createElement('i'));d.style.cssText=css;return d};
+ const run=(d,k,ms)=>d.animate(k,{duration:ms,easing:'cubic-bezier(.2,.8,.3,1)'}).onfinish=()=>d.remove();
+ if(s.e==='Волна'){const z=r.width*2.2;
+  run(dot(b,`width:${z}px;height:${z}px;left:${x-r.left-z/2}px;top:${y-r.top-z/2}px`),[{transform:'scale(0)',opacity:.7},{transform:'scale(1)',opacity:0}],550)}
+ if(s.e==='Точки')for(let i=0;i<10;i++){const g=i*Math.PI/5;
+  run(dot(document.body,`position:fixed;width:7px;height:7px;left:${x-3}px;top:${y-3}px;z-index:9`),[{transform:'none',opacity:1},{transform:`translate(${Math.cos(g)*55}px,${Math.sin(g)*55}px) scale(.2)`,opacity:0}],600)}
+ if(s.e==='Свечение')b.animate([{boxShadow:`0 0 0 0 ${s.a}`},{boxShadow:`0 0 26px 7px ${s.a}`},{boxShadow:`0 0 0 0 ${s.a}00`}],{duration:650});
+ if(s.e==='Морфинг')b.animate([{borderRadius:'99px'},{borderRadius:'14px',offset:.35},{borderRadius:'99px'}],{duration:550,easing:'ease-in-out'});
+}
+
+['C','±','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','0','.','⌫','='].forEach(k=>{
+ const b=document.createElement('button');b.textContent=k;b.dataset.k=k;
+ b.className=k==='='?'eq':OPS.includes(k)?'op':'C±%⌫'.includes(k)?'fn':'';
+ if(k==='⌫')b.setAttribute('aria-label','Стереть');
+ b.onpointerdown=e=>fx(b,e.clientX,e.clientY);b.onclick=()=>press(k);$('pad').append(b)});
+
+function apply(){
+ const r=document.documentElement.style;r.setProperty('--f',`'${s.f}'`);r.setProperty('--a',s.a);
+ document.querySelectorAll('.row button').forEach(b=>b.setAttribute('aria-pressed',s[b.parentNode.id]===b.dataset.v));
+ try{localStorage.setItem('dotcalc',JSON.stringify(s))}catch(_){}
+ document.fonts.load(`700 72px '${s.f}'`).finally(fit);
+}
+const sets={f:['Doto','DotGothic16','Silkscreen','VT323','Space Mono'],e:['Волна','Точки','Свечение','Морфинг'],a:['#d71921','#e0a100','#2f6bff','#1f9d55']};
+const names=['Красный','Жёлтый','Синий','Зелёный'];
+for(const key in sets)sets[key].forEach((v,i)=>{
+ const b=document.createElement('button');b.dataset.v=v;
+ if(key==='a'){b.style.setProperty('--c',v);b.setAttribute('aria-label',names[i])}
+ else{b.className='pill';b.textContent=v;if(key==='f')b.style.fontFamily=`'${v}'`}
+ b.onclick=e=>{s[key]=v;apply();fx(b,e.clientX||undefined,e.clientY||undefined)};$(key).append(b)});
+
+$('cfg').onclick=()=>$('sheet').classList.toggle('open');
+$('done').onclick=()=>$('sheet').classList.remove('open');
+addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.key==='Enter'&&e.target.closest('#sheet,#cfg'))return;
+ const k={'-':'−','*':'×','/':'÷',',':'.',Enter:'=',Backspace:'⌫',Escape:'C'}[e.key]||e.key;
+ const b=document.querySelector(`#pad [data-k="${CSS.escape(k)}"]`);
+ if(b){e.preventDefault();fx(b);press(k)}});
+addEventListener('resize',fit);
+apply();draw();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
